@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>委託返却リスト 小口内容ビューア</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --panel:#ffffff; --border:#e2e5ea; --border-strong:#c9ced8;
+    --text:#1c2126; --text-muted:#6b7280; --accent:#2f5fd6; --accent-soft:#eaf0ff;
+    --warn-bg:#fff6e5; --warn-border:#f0c766; --warn-text:#8a5a00;
+    --pending-bg:#fdeceb; --pending-border:#e2a29b; --pending-text:#a3362a;
+    --dest-bg:#f0f3fa;
+    --shadow: 0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06);
+    --radius:10px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#15171b; --panel:#1e2126; --border:#2b2f36; --border-strong:#3a3f47;
+      --text:#e7e9ec; --text-muted:#9aa1ac; --accent:#7fa2ff; --accent-soft:#212a42;
+      --warn-bg:#3a2f10; --warn-border:#8a6a1c; --warn-text:#f0c766;
+      --pending-bg:#3a2320; --pending-border:#8a4a40; --pending-text:#ef9c92;
+      --dest-bg:#20242c;
+      --shadow:0 1px 2px rgba(0,0,0,.3), 0 1px 3px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",Roboto,Arial,sans-serif;
+    line-height:1.5;
+  }
+  .wrap{max-width:1220px; margin:0 auto; padding:28px 20px 80px;}
+  h1{font-size:20px; font-weight:700; margin:0 0 4px;}
+  .subtitle{color:var(--text-muted); font-size:13.5px; margin:0 0 22px;}
+
+  .panel{
+    background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:20px; margin-bottom:20px;
+  }
+
+  .drop{
+    border:2px dashed var(--border-strong); border-radius:var(--radius);
+    padding:28px; text-align:center; color:var(--text-muted); cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  .drop.drag{ border-color:var(--accent); background:var(--accent-soft); }
+  .drop strong{color:var(--text);}
+  .drop input{display:none;}
+
+  .file-row{display:flex; align-items:center; gap:14px; margin-top:14px; font-size:13.5px; color:var(--text-muted); flex-wrap:wrap;}
+  .file-chip{
+    display:inline-flex; align-items:center; gap:6px;
+    background:var(--accent-soft); color:var(--accent); border-radius:999px;
+    padding:4px 12px; font-size:12.5px; font-weight:600;
+  }
+  .field-inline{display:flex; align-items:center; gap:6px; font-size:12.5px;}
+  .field-inline input[type=date], .encoding-select{font-size:12.5px; padding:4px 8px; border-radius:6px; border:1px solid var(--border-strong); background:var(--panel); color:var(--text);}
+  .field-help{font-size:11.5px; color:var(--text-muted); margin-top:8px; max-width:640px;}
+
+  .stat-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:6px;}
+  .stat{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow);}
+  .stat .n{font-size:22px; font-weight:700;}
+  .stat .l{font-size:12px; color:var(--text-muted); margin-top:2px;}
+  .stat.pending .n{color:var(--pending-text);}
+
+  .toolbar{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px;}
+  input[type=search]{
+    flex:1; min-width:220px; padding:9px 12px; border-radius:8px; border:1px solid var(--border-strong);
+    background:var(--panel); color:var(--text); font-size:13.5px;
+  }
+  select{padding:9px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--panel); color:var(--text); font-size:13.5px;}
+  button{
+    padding:9px 16px; border-radius:8px; border:1px solid var(--border-strong);
+    background:var(--panel); color:var(--text); font-size:13.5px; font-weight:600; cursor:pointer;
+  }
+  button.primary{background:var(--accent); border-color:var(--accent); color:#fff;}
+  button.small{padding:5px 11px; font-size:12px;}
+  button:hover{filter:brightness(0.97);}
+  button:disabled{opacity:.45; cursor:not-allowed;}
+
+  .warn{
+    background:var(--warn-bg); border:1px solid var(--warn-border); color:var(--warn-text);
+    border-radius:8px; padding:10px 14px; font-size:12.5px; margin-bottom:16px; display:none;
+  }
+
+  /* --- Destination level --- */
+  .dest-block{border:1px solid var(--border); border-radius:12px; margin-bottom:18px; overflow:hidden; background:var(--panel); box-shadow:var(--shadow);}
+  .dest-head{display:flex; justify-content:space-between; align-items:flex-start; gap:14px; padding:16px 20px; cursor:pointer; background:var(--dest-bg);}
+  .dest-name{font-size:15.5px; font-weight:700;}
+  .dest-address{font-size:12.5px; color:var(--text-muted); margin-top:3px;}
+  .dest-badges{display:flex; gap:8px; flex-shrink:0;}
+  .chevron{transition:transform .15s; color:var(--text-muted); font-size:12px; margin-left:6px; display:inline-block;}
+  .dest-block.open > .dest-head .chevron{transform:rotate(90deg);}
+  .dest-body{display:none; padding:16px 20px 20px;}
+  .dest-block.open > .dest-body{display:block;}
+
+  /* --- Date level --- */
+  .date-block{border:1px solid var(--border); border-radius:10px; margin-bottom:14px; overflow:hidden;}
+  .date-head{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:11px 16px; cursor:pointer; background:var(--accent-soft);}
+  .date-title{font-weight:700; font-size:13.5px;}
+  .date-title .pending-flag{color:var(--pending-text); font-weight:700; margin-left:8px; font-size:12px;}
+  .date-badges{display:flex; gap:8px; align-items:center; flex-shrink:0;}
+  .date-block.open > .date-head .chevron{transform:rotate(90deg);}
+  .date-body{display:none; padding:12px 14px 14px;}
+  .date-block.open > .date-body{display:block;}
+
+  .badge{background:var(--accent-soft); color:var(--accent); font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap;}
+  .badge.qty{background:#e8f6ec; color:#1a7a3a;}
+  .badge.pending{background:var(--pending-bg); color:var(--pending-text); border:1px solid var(--pending-border);}
+  @media (prefers-color-scheme: dark){ .badge.qty{background:#173625; color:#5fd889;} }
+
+  /* --- Shipment level --- */
+  .shipment{border:1px solid var(--border); border-radius:9px; margin-bottom:10px; overflow:hidden; background:var(--panel);}
+  .shipment.is-pending{border-color:var(--pending-border);}
+  .shipment-head{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:11px 15px; cursor:pointer;}
+  .shipment-head:hover{background:var(--accent-soft);}
+  .ship-main{display:flex; flex-direction:column; gap:3px;}
+  .ship-no{font-weight:700; font-size:13.5px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}
+  .ship-no.lossy{color:var(--warn-text);}
+  .ship-meta{font-size:11.5px; color:var(--text-muted);}
+  .ship-badges{display:flex; gap:7px; align-items:center; flex-shrink:0;}
+  .shipment.open .shipment-head .chevron{transform:rotate(90deg);}
+  .shipment-body{display:none; border-top:1px solid var(--border); padding:12px 15px 15px;}
+  .shipment.open .shipment-body{display:block;}
+
+  .kokou-list{font-size:12px; color:var(--text-muted); line-height:1.6; margin-bottom:12px; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:9px 11px;}
+  .kokou-list.pending{color:var(--pending-text); background:var(--pending-bg); border-color:var(--pending-border);}
+
+  .kokou-panel{margin-bottom:12px; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 11px;}
+  .kokou-panel-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;}
+  .kokou-panel-title{font-size:11.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.02em;}
+  .kokou-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(168px,1fr)); gap:5px; max-height:260px; overflow-y:auto; padding-right:2px;}
+  .kokou-chip{display:flex; align-items:baseline; gap:6px; background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:4px 8px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px;}
+  .kokou-chip .idx{color:var(--text-muted); font-size:10px; flex-shrink:0; min-width:1.6em; text-align:right;}
+  .kokou-chip .num{word-break:break-all;}
+
+  table.items{width:100%; border-collapse:collapse; font-size:12.5px;}
+  table.items th{
+    text-align:left; font-size:11px; color:var(--text-muted); font-weight:600;
+    text-transform:uppercase; letter-spacing:.02em; padding:6px 9px; border-bottom:1px solid var(--border);
+  }
+  table.items td{padding:7px 9px; border-bottom:1px solid var(--border);}
+  table.items tr:last-child td{border-bottom:none;}
+  table.items td.num{text-align:right; font-variant-numeric:tabular-nums;}
+
+  .empty-state{text-align:center; color:var(--text-muted); padding:50px 20px; font-size:13.5px;}
+  footer{text-align:center; color:var(--text-muted); font-size:11.5px; margin-top:30px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>委託返却リスト 小口内容ビューア</h1>
+  <p class="subtitle">CSVをアップロードすると、移動先・返却日・配送伝票番号ごとに個口（梱包）番号と内容物（親カテゴリ・品番・CS番号・数量）をまとめて表示します。</p>
+
+  <div class="panel">
+    <div class="drop" id="drop">
+      <div><strong>クリックしてCSVを選択</strong>、またはここにドラッグ＆ドロップ</div>
+      <div style="font-size:12px;margin-top:6px;">「委託返却リスト」形式のCSV（配送伝票番号 / 配送伝票番号（個口印刷） / 移動先 / 返却日 列を含む）</div>
+      <input type="file" id="fileInput" accept=".csv,text/csv">
+    </div>
+    <div class="file-row" id="fileRow" style="display:none;">
+      <span class="file-chip" id="fileChip"></span>
+      <label class="field-inline">文字コード:
+        <select id="encodingSelect">
+          <option value="shift_jis" selected>Shift-JIS / CP932（標準）</option>
+          <option value="utf-8">UTF-8</option>
+        </select>
+      </label>
+      <label class="field-inline">データ抽出日（この日より後の返却日は「個口未定」扱い）:
+        <input type="date" id="extractionDate">
+      </label>
+      <button id="reloadBtn" class="small">再読み込み</button>
+    </div>
+    <div class="field-help">※「データ抽出日」は、このCSVを出力・確認した日付を入れてください。返却日がこの日より先の商品は、ピッキング済みだが個口分けが未了とみなし「個口未定」として区別します。</div>
+  </div>
+
+  <div class="warn" id="lossyWarn"></div>
+
+  <div id="results" style="display:none;">
+    <div class="stat-grid">
+      <div class="stat"><div class="n" id="statDest">0</div><div class="l">移動先数</div></div>
+      <div class="stat"><div class="n" id="statShipments">0</div><div class="l">配送伝票（グループ）数</div></div>
+      <div class="stat"><div class="n" id="statKokou">0</div><div class="l">個口（梱包）確定ユニーク数</div></div>
+      <div class="stat pending"><div class="n" id="statPending">0</div><div class="l">個口未定の伝票数</div></div>
+      <div class="stat"><div class="n" id="statQty">0</div><div class="l">数量合計</div></div>
+    </div>
+
+    <div class="toolbar">
+      <input type="search" id="searchBox" placeholder="伝票番号・個口番号・品番・CS番号・商品名・移動先で検索">
+      <select id="dateFilter"><option value="">返却日：すべて</option></select>
+      <select id="sortSelect">
+        <option value="default">並び順：元データ順</option>
+        <option value="qty_desc">並び順：数量合計が多い順</option>
+        <option value="ship_asc">並び順：伝票番号順</option>
+      </select>
+      <label class="field-inline"><input type="checkbox" id="showReturnNoToggle"> 返却番号を表示する</label>
+      <button id="expandAllBtn">すべて展開</button>
+      <button id="collapseAllBtn">すべて折りたたむ</button>
+      <button class="primary" id="exportBtn">表示中のデータをCSVで書き出す</button>
+    </div>
+
+    <div id="destContainer"></div>
+  </div>
+
+  <div class="empty-state" id="emptyState">まだCSVが読み込まれていません。</div>
+
+  <footer>すべての処理はこのページ内（お使いのブラウザ）で完結し、ファイルはサーバーに送信されません。</footer>
+</div>
+
+<script>
+(function(){
+  const dropEl = document.getElementById('drop');
+  const fileInput = document.getElementById('fileInput');
+  const fileRow = document.getElementById('fileRow');
+  const fileChip = document.getElementById('fileChip');
+  const encodingSelect = document.getElementById('encodingSelect');
+  const extractionDateInput = document.getElementById('extractionDate');
+  const reloadBtn = document.getElementById('reloadBtn');
+  const lossyWarn = document.getElementById('lossyWarn');
+  const resultsEl = document.getElementById('results');
+  const emptyState = document.getElementById('emptyState');
+  const destContainer = document.getElementById('destContainer');
+  const searchBox = document.getElementById('searchBox');
+  const sortSelect = document.getElementById('sortSelect');
+  const dateFilter = document.getElementById('dateFilter');
+  const showReturnNoToggle = document.getElementById('showReturnNoToggle');
+
+  let currentFile = null;
+  let rawItems = [];     // flat parsed rows
+  let destinations = []; // grouped tree, rebuilt whenever extraction date changes
+  let lossyCount = 0;
+
+  const REQUIRED_MAIN_COL = '配送伝票番号';
+
+  // default extraction date = today
+  (function initDate(){
+    const d = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    extractionDateInput.value = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  })();
+
+  dropEl.addEventListener('click', () => fileInput.click());
+  dropEl.addEventListener('dragover', e => { e.preventDefault(); dropEl.classList.add('drag'); });
+  dropEl.addEventListener('dragleave', () => dropEl.classList.remove('drag'));
+  dropEl.addEventListener('drop', e => {
+    e.preventDefault(); dropEl.classList.remove('drag');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => {
+    if (e.target.files.length) handleFile(e.target.files[0]);
+  });
+  reloadBtn.addEventListener('click', () => { if (currentFile) handleFile(currentFile); });
+  encodingSelect.addEventListener('change', () => { if (currentFile) handleFile(currentFile); });
+  extractionDateInput.addEventListener('change', () => { if (rawItems.length){ rebuildTree(); render(); } });
+
+  function handleFile(file){
+    currentFile = file;
+    fileRow.style.display = 'flex';
+    fileChip.textContent = file.name;
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      try{
+        const buf = ev.target.result;
+        const dec = new TextDecoder(encodingSelect.value);
+        const text = dec.decode(buf);
+        processCsvText(text);
+      }catch(err){
+        alert('ファイルの読み込みに失敗しました: ' + err.message);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  // --- Minimal RFC4180-ish CSV parser (handles quoted fields, commas & newlines inside quotes) ---
+  function parseCSV(text){
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++){
+      const c = text[i];
+      if (inQuotes){
+        if (c === '"'){
+          if (text[i+1] === '"'){ field += '"'; i++; }
+          else { inQuotes = false; }
+        } else {
+          field += c;
+        }
+      } else {
+        if (c === '"'){ inQuotes = true; }
+        else if (c === ','){ row.push(field); field = ''; }
+        else if (c === '\r'){ /* skip */ }
+        else if (c === '\n'){ row.push(field); rows.push(row); row = []; field = ''; }
+        else { field += c; }
+      }
+    }
+    if (field.length || row.length){ row.push(field); rows.push(row); }
+    return rows.filter(r => !(r.length === 1 && r[0].trim() === ''));
+  }
+
+  function splitDestination(raw){
+    const cleaned = (raw || '').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return { key: '(移動先不明)', name: '(移動先不明)', address: '' };
+    const m = cleaned.match(/^【(.+?)】\s*(.*)$/);
+    if (m){
+      const name = m[1].trim();
+      const address = m[2].trim();
+      return { key: cleaned, name: name || '(名称不明)', address: address || '(住所情報なし)' };
+    }
+    return { key: cleaned, name: '(名称不明)', address: cleaned };
+  }
+
+  function parseReturnDate(raw){
+    const digits = (raw || '').replace(/\D/g, '');
+    if (digits.length < 8) return null;
+    const y = digits.slice(0,4), mo = digits.slice(4,6), d = digits.slice(6,8);
+    const dt = new Date(Number(y), Number(mo)-1, Number(d));
+    if (isNaN(dt.getTime())) return null;
+    return { dateObj: dt, display: `${y}-${mo}-${d}`, sortKey: `${y}${mo}${d}` };
+  }
+
+  function processCsvText(text){
+    const rows = parseCSV(text);
+    if (!rows.length){ alert('CSVが空、または読み込めませんでした。'); return; }
+    const header = rows[0].map(h => h.trim());
+    const idx = name => header.indexOf(name);
+
+    const iMain = idx(REQUIRED_MAIN_COL);
+    const iKokou = idx('配送伝票番号（個口印刷）');
+    const iCategory = idx('親カテゴリ');
+    const iBrandNo = idx('ブランド品番');
+    const iCS = idx('CS別品番');
+    const iName = idx('商品名');
+    const iColor = idx('カラー');
+    const iSize = idx('サイズ');
+    const iQty = idx('数量');
+    const iReturnNo = idx('返却番号');
+    const iReturnDate = idx('返却日');
+    const iShop = idx('ショップ名');
+    const iDest = idx('移動先');
+
+    if (iMain === -1){
+      alert('「' + REQUIRED_MAIN_COL + '」列が見つかりませんでした。想定した形式のCSVかご確認ください。\n見つかった列: ' + header.join(', '));
+      return;
+    }
+
+    const dataRows = rows.slice(1).filter(r => r.some(c => c && c.trim() !== ''));
+
+    rawItems = [];
+    lossyCount = 0;
+
+    dataRows.forEach(r => {
+      const main = (r[iMain] || '').trim();
+      if (!main) return;
+      const isLossy = /^\d(\.\d+)?E\+\d+$/i.test(main);
+      if (isLossy) lossyCount++;
+
+      const destInfo = iDest > -1 ? splitDestination(r[iDest]) : { key:'(移動先不明)', name:'(移動先不明)', address:'' };
+      const rd = iReturnDate > -1 ? parseReturnDate(r[iReturnDate]) : null;
+      const kokouRaw = iKokou > -1 ? (r[iKokou] || '').trim() : '';
+      const kokouNums = kokouRaw ? kokouRaw.split('/').map(s => s.trim()).filter(Boolean) : [];
+
+      rawItems.push({
+        main, isLossy, kokouNums,
+        destKey: destInfo.key, destName: destInfo.name, destAddress: destInfo.address,
+        returnDateDisplay: rd ? rd.display : '(返却日不明)',
+        returnDateSort: rd ? rd.sortKey : '99999999',
+        returnDateObj: rd ? rd.dateObj : null,
+        category: iCategory > -1 ? (r[iCategory]||'').trim() : '',
+        brandNo: iBrandNo > -1 ? (r[iBrandNo]||'').trim() : '',
+        cs: iCS > -1 ? (r[iCS]||'').trim() : '',
+        name: iName > -1 ? (r[iName]||'').trim() : '',
+        color: iColor > -1 ? (r[iColor]||'').trim() : '',
+        size: iSize > -1 ? (r[iSize]||'').trim() : '',
+        qty: iQty > -1 ? (parseFloat((r[iQty]||'0').replace(/,/g,'')) || 0) : 0,
+        returnNo: iReturnNo > -1 ? (r[iReturnNo]||'').trim() : '',
+        shop: iShop > -1 ? (r[iShop]||'').trim() : ''
+      });
+    });
+
+    if (lossyCount > 0){
+      lossyWarn.style.display = 'block';
+      lossyWarn.textContent = '注意: ' + lossyCount + ' 行の「配送伝票番号」がExcelの指数表記（例: 4.29552E+11）になっており、正確な番号を復元できません。該当の伝票番号は黄色で表示されます。個口印刷欄の番号には影響ありません。';
+    } else {
+      lossyWarn.style.display = 'none';
+    }
+
+    rebuildTree();
+    render();
+  }
+
+  // Rebuild destination > date > shipment tree. Depends on extractionDate for pending flag.
+  function rebuildTree(){
+    const extractionDate = extractionDateInput.value ? new Date(extractionDateInput.value + 'T00:00:00') : null;
+
+    const destMap = new Map();
+    rawItems.forEach(it => {
+      if (!destMap.has(it.destKey)){
+        destMap.set(it.destKey, { key: it.destKey, name: it.destName, address: it.destAddress, dateMap: new Map() });
+      }
+      const dest = destMap.get(it.destKey);
+      if (!dest.dateMap.has(it.returnDateSort)){
+        dest.dateMap.set(it.returnDateSort, { display: it.returnDateDisplay, sortKey: it.returnDateSort, shipMap: new Map() });
+      }
+      const dateGroup = dest.dateMap.get(it.returnDateSort);
+      if (!dateGroup.shipMap.has(it.main)){
+        dateGroup.shipMap.set(it.main, {
+          main: it.main, isLossy: it.isLossy,
+          kokouSet: new Set(), items: [], returnNos: new Set(), shops: new Set(),
+          isPending: !!(extractionDate && it.returnDateObj && it.returnDateObj > extractionDate)
+        });
+      }
+      const ship = dateGroup.shipMap.get(it.main);
+      it.kokouNums.forEach(k => ship.kokouSet.add(k));
+      ship.items.push(it);
+      if (it.returnNo) ship.returnNos.add(it.returnNo);
+      if (it.shop) ship.shops.add(it.shop);
+    });
+
+    destinations = Array.from(destMap.values()).map(dest => {
+      const dateGroups = Array.from(dest.dateMap.values()).map(dg => {
+        const shipments = Array.from(dg.shipMap.values()).map(s => ({
+          ...s,
+          kokouList: Array.from(s.kokouSet),
+          totalQty: s.items.reduce((sum,it) => sum + it.qty, 0)
+        }));
+        shipments.sort((a,b) => a.main.localeCompare(b.main));
+        return { ...dg, shipments };
+      });
+      dateGroups.sort((a,b) => a.sortKey.localeCompare(b.sortKey));
+      return { ...dest, dateGroups };
+    });
+    destinations.sort((a,b) => a.name.localeCompare(b.name));
+
+    // populate date filter options
+    const allDates = new Set();
+    destinations.forEach(d => d.dateGroups.forEach(dg => allDates.add(dg.sortKey + '|' + dg.display)));
+    const sortedDates = Array.from(allDates).sort();
+    const prevVal = dateFilter.value;
+    dateFilter.innerHTML = '<option value="">返却日：すべて</option>' +
+      sortedDates.map(s => { const [key,disp] = s.split('|'); return `<option value="${key}">${disp}</option>`; }).join('');
+    if (sortedDates.some(s => s.startsWith(prevVal)) && prevVal) dateFilter.value = prevVal;
+  }
+
+  function render(){
+    if (!rawItems.length){
+      resultsEl.style.display = 'none';
+      emptyState.style.display = 'block';
+      return;
+    }
+    emptyState.style.display = 'none';
+    resultsEl.style.display = 'block';
+
+    let totalShipments = 0, totalPendingShipments = 0, totalQty = 0;
+    const confirmedKokou = new Set();
+    destinations.forEach(d => d.dateGroups.forEach(dg => dg.shipments.forEach(s => {
+      totalShipments++;
+      totalQty += s.totalQty;
+      if (s.isPending) totalPendingShipments++;
+      else s.kokouList.forEach(k => confirmedKokou.add(k));
+    })));
+
+    document.getElementById('statDest').textContent = destinations.length.toLocaleString();
+    document.getElementById('statShipments').textContent = totalShipments.toLocaleString();
+    document.getElementById('statKokou').textContent = confirmedKokou.size.toLocaleString();
+    document.getElementById('statPending').textContent = totalPendingShipments.toLocaleString();
+    document.getElementById('statQty').textContent = totalQty.toLocaleString();
+
+    renderList();
+  }
+
+  function matchesSearch(ship, dest, q){
+    if (!q) return true;
+    q = q.toLowerCase();
+    if (ship.main.toLowerCase().includes(q)) return true;
+    if (dest.name.toLowerCase().includes(q) || dest.address.toLowerCase().includes(q)) return true;
+    if (ship.kokouList.some(k => k.toLowerCase().includes(q))) return true;
+    return ship.items.some(it =>
+      it.brandNo.toLowerCase().includes(q) ||
+      it.cs.toLowerCase().includes(q) ||
+      it.name.toLowerCase().includes(q) ||
+      it.category.toLowerCase().includes(q)
+    );
+  }
+
+  function renderList(){
+    const q = searchBox.value.trim();
+    const dateSel = dateFilter.value;
+    const sortMode = sortSelect.value;
+
+    destContainer.innerHTML = '';
+    let anyRendered = false;
+    const frag = document.createDocumentFragment();
+
+    destinations.forEach((dest, di) => {
+      // filter date groups
+      let dateGroups = dest.dateGroups.filter(dg => !dateSel || dg.sortKey === dateSel);
+      // filter shipments by search within each date group
+      dateGroups = dateGroups.map(dg => ({
+        ...dg,
+        shipments: dg.shipments.filter(s => matchesSearch(s, dest, q))
+      })).filter(dg => dg.shipments.length);
+
+      if (!dateGroups.length) return;
+      anyRendered = true;
+
+      let destShipCount = 0, destQty = 0, destPending = 0;
+      dateGroups.forEach(dg => dg.shipments.forEach(s => { destShipCount++; destQty += s.totalQty; if (s.isPending) destPending++; }));
+
+      const destEl = document.createElement('div');
+      destEl.className = 'dest-block' + (di === 0 && destinations.length <= 3 ? ' open' : '');
+      const destHead = document.createElement('div');
+      destHead.className = 'dest-head';
+      destHead.innerHTML = `
+        <div>
+          <div class="dest-name">${escapeHtml(dest.name)}<span class="chevron">▶</span></div>
+          <div class="dest-address">${escapeHtml(dest.address)}</div>
+        </div>
+        <div class="dest-badges">
+          <span class="badge">伝票 ${destShipCount}</span>
+          <span class="badge qty">数量計 ${destQty.toLocaleString()}</span>
+          ${destPending ? `<span class="badge pending">個口未定 ${destPending}</span>` : ''}
+        </div>
+      `;
+      destHead.addEventListener('click', () => destEl.classList.toggle('open'));
+      destEl.appendChild(destHead);
+
+      const destBody = document.createElement('div');
+      destBody.className = 'dest-body';
+
+      dateGroups.forEach((dg, dgi) => {
+        let shipments = dg.shipments.slice();
+        if (sortMode === 'qty_desc') shipments.sort((a,b) => b.totalQty - a.totalQty);
+        else if (sortMode === 'ship_asc') shipments.sort((a,b) => a.main.localeCompare(b.main));
+
+        const dateQty = shipments.reduce((s,x) => s + x.totalQty, 0);
+        const datePending = shipments.filter(s => s.isPending).length;
+        const dateKokou = new Set();
+        shipments.forEach(s => { if (!s.isPending) s.kokouList.forEach(k => dateKokou.add(k)); });
+
+        const dateEl = document.createElement('div');
+        dateEl.className = 'date-block' + (dgi === 0 ? ' open' : '');
+        const dateHead = document.createElement('div');
+        dateHead.className = 'date-head';
+        dateHead.innerHTML = `
+          <div class="date-title">返却日: ${dg.display}${datePending ? '<span class="pending-flag">⚠ 個口未定 ' + datePending + '件</span>' : ''}<span class="chevron">▶</span></div>
+          <div class="date-badges">
+            <span class="badge">伝票 ${shipments.length}</span>
+            <span class="badge">個口確定 ${dateKokou.size}</span>
+            <span class="badge qty">数量計 ${dateQty.toLocaleString()}</span>
+            <button class="small" data-export-date="${dg.sortKey}" data-export-dest="${escapeAttr(dest.key)}">この返却日のみCSV出力</button>
+          </div>
+        `;
+        dateHead.addEventListener('click', (e) => {
+          if (e.target.tagName === 'BUTTON') return;
+          dateEl.classList.toggle('open');
+        });
+        dateEl.appendChild(dateHead);
+
+        const dateBody = document.createElement('div');
+        dateBody.className = 'date-body';
+        shipments.forEach(s => dateBody.appendChild(renderShipmentCard(s)));
+        dateEl.appendChild(dateBody);
+
+        destBody.appendChild(dateEl);
+      });
+
+      destEl.appendChild(destBody);
+      frag.appendChild(destEl);
+    });
+
+    destContainer.appendChild(frag);
+    if (!anyRendered){
+      destContainer.innerHTML = '<div class="empty-state">条件に一致するデータがありません。</div>';
+    }
+
+    destContainer.querySelectorAll('button[data-export-date]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        exportCsv({ destKey: btn.getAttribute('data-export-dest'), dateKey: btn.getAttribute('data-export-date') });
+      });
+    });
+  }
+
+  function renderShipmentCard(s){
+    const card = document.createElement('div');
+    card.className = 'shipment' + (s.isPending ? ' is-pending' : '');
+
+    const head = document.createElement('div');
+    head.className = 'shipment-head';
+    const showReturnNo = showReturnNoToggle.checked;
+    const metaParts = [];
+    if (showReturnNo && s.returnNos.size) metaParts.push('返却番号: ' + Array.from(s.returnNos).join(', '));
+    head.innerHTML = `
+      <div class="ship-main">
+        <div class="ship-no ${s.isLossy ? 'lossy':''}">${escapeHtml(s.main)} ${s.isLossy ? '⚠︎ 番号精度不明' : ''}<span class="chevron">▶</span></div>
+        <div class="ship-meta">${metaParts.join(' / ')}</div>
+      </div>
+      <div class="ship-badges">
+        ${s.isPending
+          ? `<span class="badge pending">個口未定</span>`
+          : `<span class="badge">個口 ${s.kokouList.length}</span>`}
+        <span class="badge qty">数量計 ${s.totalQty.toLocaleString()}</span>
+      </div>
+    `;
+    card.appendChild(head);
+
+    const body = document.createElement('div');
+    body.className = 'shipment-body';
+
+    if (s.isPending){
+      const kdiv = document.createElement('div');
+      kdiv.className = 'kokou-list pending';
+      kdiv.textContent = '個口未定：返却日がデータ抽出日より後のため、ピッキング済み・個口分け未了と判定しました。';
+      body.appendChild(kdiv);
+    } else if (s.kokouList.length){
+      const panel = document.createElement('div');
+      panel.className = 'kokou-panel';
+      const panelHead = document.createElement('div');
+      panelHead.className = 'kokou-panel-head';
+      panelHead.innerHTML = `<span class="kokou-panel-title">個口番号一覧（${s.kokouList.length.toLocaleString()}件）</span>`;
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'small';
+      copyBtn.textContent = 'コピー';
+      copyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const text = s.kokouList.join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText){
+          navigator.clipboard.writeText(text).then(() => {
+            copyBtn.textContent = 'コピーしました';
+            setTimeout(() => { copyBtn.textContent = 'コピー'; }, 1500);
+          }).catch(() => { alert('コピーに失敗しました。'); });
+        }
+      });
+      panelHead.appendChild(copyBtn);
+      panel.appendChild(panelHead);
+
+      const grid = document.createElement('div');
+      grid.className = 'kokou-grid';
+      s.kokouList.forEach((k, i) => {
+        const chip = document.createElement('div');
+        chip.className = 'kokou-chip';
+        chip.innerHTML = `<span class="idx">${i+1}</span><span class="num">${escapeHtml(k)}</span>`;
+        grid.appendChild(chip);
+      });
+      panel.appendChild(grid);
+      body.appendChild(panel);
+    } else {
+      const kdiv = document.createElement('div');
+      kdiv.className = 'kokou-list';
+      kdiv.textContent = '個口印刷欄の記載なし（この伝票は個別の梱包番号が記録されていません）';
+      body.appendChild(kdiv);
+    }
+
+    const table = document.createElement('table');
+    table.className = 'items';
+    table.innerHTML = `
+      <thead><tr>
+        <th>ブランド品番</th><th>親カテゴリ</th><th>CS別品番</th><th>商品名</th><th>カラー</th><th>サイズ</th><th style="text-align:right;">数量</th>
+      </tr></thead>
+    `;
+    const tbody = document.createElement('tbody');
+    s.items.forEach(it => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${escapeHtml(it.brandNo)}</td>
+        <td>${escapeHtml(it.category)}</td>
+        <td>${escapeHtml(it.cs)}</td>
+        <td>${escapeHtml(it.name)}</td>
+        <td>${escapeHtml(it.color)}</td>
+        <td>${escapeHtml(it.size)}</td>
+        <td class="num">${it.qty.toLocaleString()}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    body.appendChild(table);
+    card.appendChild(body);
+
+    head.addEventListener('click', () => card.classList.toggle('open'));
+
+    return card;
+  }
+
+  function escapeHtml(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function escapeAttr(s){ return escapeHtml(s).replace(/"/g,'&quot;'); }
+
+  searchBox.addEventListener('input', renderList);
+  sortSelect.addEventListener('change', renderList);
+  dateFilter.addEventListener('change', renderList);
+  showReturnNoToggle.addEventListener('change', renderList);
+  document.getElementById('expandAllBtn').addEventListener('click', () => {
+    document.querySelectorAll('.dest-block, .date-block, .shipment').forEach(el => el.classList.add('open'));
+  });
+  document.getElementById('collapseAllBtn').addEventListener('click', () => {
+    document.querySelectorAll('.dest-block, .date-block, .shipment').forEach(el => el.classList.remove('open'));
+  });
+
+  document.getElementById('exportBtn').addEventListener('click', () => exportCsv({}));
+
+  // Exports one row per individual 個口 number (not joined by "/"). Shipments marked
+  // pending get a single row per item line with 個口番号 = "(個口未定)".
+  function exportCsv(filter){
+    if (!destinations.length) return;
+    const q = searchBox.value.trim();
+    const dateSelGlobal = dateFilter.value;
+
+    const showReturnNo = showReturnNoToggle.checked;
+    const cols = ['移動先名称','移動先住所','返却日','個口ステータス','配送伝票番号','番号精度','個口番号','ブランド品番','親カテゴリ','CS別品番','商品名','カラー','サイズ','数量','伝票内数量合計']
+      .concat(showReturnNo ? ['返却番号'] : [])
+      .concat(['ショップ名']);
+    const lines = [cols.join(',')];
+    let rowCount = 0;
+
+    destinations.forEach(dest => {
+      if (filter.destKey && dest.key !== filter.destKey) return;
+      dest.dateGroups.forEach(dg => {
+        const dateKey = filter.dateKey || dateSelGlobal;
+        if (dateKey && dg.sortKey !== dateKey) return;
+        dg.shipments.forEach(s => {
+          if (!filter.destKey && !filter.dateKey && q && !matchesSearch(s, dest, q)) return;
+          const status = s.isPending ? '個口未定' : '確定';
+          const kokouRowNumbers = s.isPending ? ['(個口未定)'] : (s.kokouList.length ? s.kokouList : ['(個口番号未記録)']);
+          kokouRowNumbers.forEach(kNum => {
+            s.items.forEach(it => {
+              const row = [
+                dest.name, dest.address, dg.display, status,
+                s.main, s.isLossy ? '不明(指数表記)' : 'OK', kNum,
+                it.brandNo, it.category, it.cs, it.name, it.color, it.size, it.qty,
+                s.totalQty
+              ]
+                .concat(showReturnNo ? [Array.from(s.returnNos).join(' / ')] : [])
+                .concat([Array.from(s.shops).join(' / ')])
+                .map(csvEscape);
+              lines.push(row.join(','));
+              rowCount++;
+            });
+          });
+        });
+      });
+    });
+
+    if (rowCount === 0){ alert('書き出す対象のデータがありません。'); return; }
+
+    const csvContent = '﻿' + lines.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    let suffix = '';
+    if (filter.dateKey) suffix = '_' + filter.dateKey;
+    const fname = `小口内容集計${suffix}_${stamp.getFullYear()}${pad(stamp.getMonth()+1)}${pad(stamp.getDate())}${pad(stamp.getHours())}${pad(stamp.getMinutes())}.csv`;
+    a.href = url; a.download = fname;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function csvEscape(v){
+    const s = String(v == null ? '' : v);
+    if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g,'""') + '"';
+    return s;
+  }
+})();
+</script>
+</body>
+</html>
